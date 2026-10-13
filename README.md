@@ -22,6 +22,7 @@ checking of LLM output (and of the checks), and keeping a human in the loop.
 ### Option A: Google Colab (nothing to install)
 1. Click **Open in Colab** above and choose *Runtime → Change runtime type → T4 GPU*.
 2. *Runtime → Run all*. The first cell installs the few packages Colab lacks and, optionally, a local LLM (Ollama).
+   The last section (10) opens the interactive app right under its cell.
 3. For a fast check, set `QUICK_RUN = True` in the settings cell (§0.2) before running.
 4. Optional: add a Gemini API key under *Secrets* (key icon) as `GEMINI_API_KEY`. Without one, the Gemini parts are
    skipped automatically.
@@ -36,17 +37,16 @@ uv sync                                        # 1. install the exact package ve
 ollama pull qwen2.5:7b                         # 2. the local LLM (add gemma3:4b for the full comparison)
 echo "GEMINI_API_KEY=..." > .env               # 3. optional: Gemini as a second LLM (.env is git-ignored)
 QUICK_RUN=1 scripts/rebuild.sh                 # 4a. quick rebuild of every section: ≈ 10 min
-scripts/rebuild.sh                             # 4b. full run + slides + PDF: ≈ 1.5-2 h the first time
-uv run python app.py                           # 5. the interactive app at http://127.0.0.1:7860
+scripts/rebuild.sh                             # 4b. full run + slides: ≈ 1.5-2 h the first time
+scripts/run_app.sh                             # 5. the interactive app (notebook §10) at http://127.0.0.1:7860
 ```
 
 | Step | What it does | Output |
 |---|---|---|
-| `scripts/rebuild.sh` 1/5 | syncs the notebook from its Python source (jupytext) | `MedSAM_LLM_Pipeline.ipynb` |
-| 2/5 | runs the notebook top to bottom (downloads BUSI and the models on the first run) | `cache/`, `figures/` |
-| 3/5 | checks that the app mirrors the notebook, that every function has a docstring, and that nothing identifying is in the files | a pass/fail report |
-| 4/5 | builds the slide deck from the figures and the cached numbers | `deliverables/MedSAM_LLM_Tutorial.pptx` |
-| 5/5 | prints the notebook plus an appendix with the app and scripts to PDF | `deliverables/MedSAM_LLM_Pipeline.pdf` |
+| `scripts/rebuild.sh` 1/4 | syncs the notebook from its Python source (jupytext) | `MedSAM_LLM_Pipeline.ipynb` |
+| 2/4 | runs the notebook top to bottom (downloads BUSI and the models on the first run; the app is built, not started) | `cache/`, `figures/` |
+| 3/4 | checks that every function has a docstring and that nothing identifying is in the files | a pass/fail report |
+| 4/4 | builds the slide deck from the figures and the cached numbers | `deliverables/MedSAM_LLM_Tutorial.pptx` |
 
 Quick runs write to `cache_quick/` and `figures_quick/`, so they never overwrite the full results. Every expensive
 result is cached: a second full run takes about a minute, and an interrupted run resumes where it stopped.
@@ -54,14 +54,14 @@ result is cached: a second full run takes about a minute, and an interrupted run
 ## Project layout
 | Path | What it is |
 |---|---|
-| `MedSAM_LLM_Pipeline.ipynb` | **The tutorial** (executed, with outputs). Its first cells explain how it is organised. |
+| `MedSAM_LLM_Pipeline.ipynb` | **The tutorial** (executed, with outputs). Its first cells explain how it is organised; Section 10 is the interactive Gradio app (five tabs: see, measure, write & check, review & sign, and a teaching-only classifier) |
 | `MedSAM_LLM_Pipeline.py` | The same notebook as plain Python ([jupytext](https://jupytext.readthedocs.io) percent format): the file to edit and diff |
-| `app.py` | Gradio app, five tabs that follow the pipeline: see, measure, write & check, review & sign, and a teaching-only classifier |
 | `scripts/rebuild.sh` | Runs every step below in order |
-| `scripts/check_consistency.py` | Rebuild-safety checks (app = notebook, docstrings, anonymity) |
+| `scripts/run_app.sh` | Opens the app without Jupyter: runs the notebook and keeps the app at http://127.0.0.1:7860 |
+| `scripts/check_consistency.py` | Rebuild-safety checks (docstrings, anonymity) |
 | `scripts/build_deck.py` | Builds the slides; every number on them is read from the cache and checked |
-| `scripts/capture_app.py` | Takes the app screenshots used in the slides (start the app first) |
-| `scripts/export_pdf.py` | Exports the PDF of the code |
+| `scripts/capture_app.py` | Takes the app screenshots used in the slides (start `scripts/run_app.sh` first) |
+| `scripts/export_pdf.py` | Optional: exports a PDF of the code (not part of the rebuild) |
 | `figures/` | Every figure the notebook produces (the slides use them) |
 | `pyproject.toml`, `uv.lock` | Dependencies, pinned |
 

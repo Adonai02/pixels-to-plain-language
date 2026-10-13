@@ -1,7 +1,7 @@
 """
 Take one screenshot per app tab for the slides (figures/app_*.png).
 
-Start the app first (`uv run python app.py`), then run:
+Start the app first (`scripts/run_app.sh`, or Section 10 of the notebook), then run:
     uv run python scripts/capture_app.py
 
 Uses the installed Google Chrome through Playwright (no browser download). The script signs one demo report, which

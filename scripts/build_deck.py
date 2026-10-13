@@ -149,8 +149,8 @@ DO_FOR = {
         f"summaries). 2) You should see the reading-grade table (about {F['grade_clinical']:.0f} for clinical drafts, "
         f"{F['grade_qwen']:.0f}-{F['grade_gemini']:.0f} for patient versions) and the signed-only demo. 3) In the app: "
         "sign in tab 4, then press 'Write a patient-friendly version'.",
-    "Try it yourself (1/2): See and Measure": "1) In a terminal run `uv run python app.py` and open "
-        "http://127.0.0.1:7860. 2) Tab 1: pick malignant_082_m0, press 'Use expert box', then 'Segment'. You should see "
+    "Try it yourself (1/2): See and Measure": "1) Scroll to the end of the notebook: Section 10 shows the app under its "
+        "cell (on a laptop also at http://127.0.0.1:7860; without Jupyter run scripts/run_app.sh). 2) Tab 1: pick malignant_082_m0, press 'Use expert box', then 'Segment'. You should see "
         "the expert, SAM and MedSAM outlines with their Dice scores. 3) Tab 2: show the measurements table and the "
         "'Why these words?' picture.",
     "Try it yourself (2/2): Write, Review & sign, Teaching tab": "1) Tab 3: choose a model and press 'Generate draft "
@@ -183,7 +183,7 @@ STEP_FOR = {
     "Where should the reviewer look? Follow the flags": (8, "Run §7.3", f"{F['wrong_words']} wrong words in {F['wrong_reports']} drafts"),
     "Is there signal? Beware \"too good to be true\"": (9, "Run §8 (<1 min)", f"AUROC ≈ {F['auc_medsam']:.2f} (MedSAM)"),
     "Same facts, different reader: a patient-friendly version": (10, "Run §9 (~12 min)", f"reading grade ≈ {F['grade_qwen']:.0f}–{F['grade_gemini']:.0f}"),
-    "Try it yourself (1/2): See and Measure": (11, "`uv run python app.py`, tabs 1–2", "outlines + the 'why' picture"),
+    "Try it yourself (1/2): See and Measure": (11, "notebook §10, tabs 1–2", "outlines + the 'why' picture"),
     "Try it yourself (2/2): Write, Review & sign, Teaching tab": (11, "Tabs 3, 4 and teaching tab", "a signed report, change marked"),
     "Limits, recap, and your turn": (12, "The \"Try it yourself\" cells", "the outcome under each exercise"),
 }
@@ -591,7 +591,7 @@ STEPS = [("Set up", "§0", "versions and the device (cuda / mps / cpu)", "~10 mi
          ("Review and sign", "§7", f"{F['wrong_words']} wrong words in {F['wrong_reports']} drafts", "~1 min"),
          ("Bonus: classifier (teaching only)", "§8", f"AUROC ≈ {F['auc_medsam']:.2f} (MedSAM outline)", "<1 min"),
          ("Bonus: patient version", "§9", f"reading grade ≈ {F['grade_qwen']:.0f}–{F['grade_gemini']:.0f}", "~12 min"),
-         ("Run the app", "app.py", "five tabs at http://127.0.0.1:7860", "~1 min"),
+         ("Run the app", "§10", "five tabs under the last cell", "~1 min"),
          ("Do the exercises", "end of each §", "the outcome written under each exercise", "5–10 min each")]
 s = new_slide("Intro", "The recipe: 12 steps from raw images to a signed report", "every section, in order")
 rows = [["Step", "What you do", "Notebook", "You should see", "Time*"]] + \
@@ -615,7 +615,7 @@ steps = ["**Open** the notebook: Colab (GPU) or laptop",
          "**Local LLM:** `ollama pull qwen2.5:7b`",
          "**Optional:** Gemini key in `.env` / Colab Secrets",
          "**Run** every cell, top to bottom",
-         "**App:** `uv run python app.py`"]
+         "**App:** opens at the end (§10)"]
 for i, st in enumerate(steps):
     yy = 1.85 + i * 0.7
     b = box(s, 0.45, yy, 0.55, 0.55, fill=VIOLET, shape=MSO_SHAPE.OVAL)
@@ -623,7 +623,8 @@ for i, st in enumerate(steps):
     text_box(s, 1.15, yy + 0.02, 6.6, 0.6, st, size=17, anchor=MSO_ANCHOR.MIDDLE)
 code(s, 8.0, 1.85, 4.88, 3.95, """
 # config cell (§0.2)
-N_IMAGES = None         # 50 = quick run
+QUICK_RUN = False       # True = ~10-min run
+LAUNCH_APP = True       # the app at the end (§10)
 LLM_BACKEND = "ollama"  # or "gemini"
 OLLAMA_MODEL = "qwen2.5:7b"
 GEMINI_MODEL = "gemini-3.8-flash"
@@ -1035,14 +1036,15 @@ notes(s, "Patients often read their reports online before seeing their doctor, a
       "Reading grade (Flesch–Kincaid): an estimate of the school grade needed to read a text.")
 
 # 28a · App (1/2)
-s = new_slide("Wrap-up", "Try it yourself (1/2): See and Measure", "app.py, tabs 1–2")
+s = new_slide("Wrap-up", "Try it yourself (1/2): See and Measure", "§10 The app, tabs 1–2")
 for i, (name, label, crop) in enumerate([("app_1_see", "Tab 1 · See: draw a box, compare SAM and MedSAM", (0.08, 0.19, 0.92, 0.75)),
                                          ("app_2_measure", "Tab 2 · Measure: numbers, words and why", (0.08, 0.22, 0.92, 0.95))]):
     x = 0.45 + i * 6.32
     text_box(s, x, 1.75, 6.1, 0.4, label, size=15, bold=True, align=PP_ALIGN.CENTER)
     picture(s, FIG / f"{name}.png", x, 2.2, 6.1, 3.95, crop=crop)
-takeaway(s, "run `uv run python app.py`, open the link, and follow the tabs from left to right.")
-notes(s, "The app puts the pipeline in your hands. Tab 1: pick a lump, draw a box with two clicks or use the expert box, "
+takeaway(s, "the app is the last section of the notebook: follow its tabs from left to right.")
+notes(s, "The app (notebook Section 10) puts the pipeline in your hands. It calls the same functions as the "
+         "notebook, so what you see matches the results above. Tab 1: pick a lump, draw a box with two clicks or use the expert box, "
          "and compare SAM and MedSAM outlines with their Dice scores; the jitter slider simulates a sloppy box. "
          "Tab 2: the measurements from each outline, the 'why these words' picture, and the exact JSON the LLM will "
          "receive.",
@@ -1050,10 +1052,10 @@ notes(s, "The app puts the pipeline in your hands. Tab 1: pick a lump, draw a bo
       None)
 
 # 28b · App (2/2)
-s = new_slide("Wrap-up", "Try it yourself (2/2): Write, Review & sign, Teaching tab", "app.py, tabs 3–5")
+s = new_slide("Wrap-up", "Try it yourself (2/2): Write, Review & sign, Teaching tab", "§10 The app, tabs 3–5")
 text_box(s, 0.45, 1.72, 7.4, 0.4, "Tab 4 · Review & sign: flagged words first, the evidence picture, then sign",
          size=15, bold=True, align=PP_ALIGN.CENTER)
-picture(s, FIG / "app_4_review.png", 0.45, 2.15, 7.4, 4.0, crop=(0.08, 0.135, 0.92, 0.405))
+picture(s, FIG / "app_4_review.png", 0.45, 2.15, 7.4, 4.0, crop=(0.08, 0.112, 0.92, 0.40))
 text_box(s, 8.05, 1.72, 4.83, 0.4, "Tab 3 · Write & check", size=15, bold=True, align=PP_ALIGN.CENTER)
 picture(s, FIG / "app_3_write.png", 8.05, 2.15, 4.83, 1.9, crop=(0.08, 0.24, 0.92, 0.75))
 text_box(s, 8.05, 4.15, 4.83, 0.4, "Teaching-only classifier tab", size=15, bold=True, align=PP_ALIGN.CENTER)

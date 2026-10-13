@@ -3,7 +3,8 @@ Export the PDF of the code: deliverables/MedSAM_LLM_Pipeline.pdf
 
     uv run python scripts/export_pdf.py
 
-Contents: the executed notebook (code, comments and outputs), then an appendix with app.py and the build scripts.
+Contents: the executed notebook (code, comments and outputs), then an appendix with the build scripts.
+(Optional: not part of scripts/rebuild.sh.)
 The notebook is converted to HTML with nbconvert, the appendix is syntax-highlighted with pygments, and the result is
 printed to PDF by the installed Google Chrome through Playwright (no LaTeX needed). The PDF has no author field.
 """
@@ -21,7 +22,7 @@ from pygments.lexers import BashLexer, PythonLexer
 ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = ROOT / "MedSAM_LLM_Pipeline.ipynb"
 OUT = ROOT / "deliverables" / "MedSAM_LLM_Pipeline.pdf"
-APPENDIX = ["app.py", "scripts/rebuild.sh", "scripts/check_consistency.py", "scripts/build_deck.py",
+APPENDIX = ["scripts/rebuild.sh", "scripts/run_app.sh", "scripts/check_consistency.py", "scripts/build_deck.py",
             "scripts/capture_app.py", "scripts/export_pdf.py"]
 PROGRESS = re.compile(r"\d+%\|.*\|")               # tqdm progress bars: noise on paper
 
@@ -62,7 +63,7 @@ def clean_notebook(nb):
 
 
 def appendix_html() -> str:
-    """app.py and the build scripts, syntax-highlighted, each under its own heading."""
+    """The build scripts, syntax-highlighted, each under its own heading."""
     parts = ['<div class="appendix">']
     for i, rel in enumerate(APPENDIX):
         lexer = BashLexer() if rel.endswith(".sh") else PythonLexer()

@@ -87,6 +87,7 @@
 # | 7 Draft → signed | mm sizes, signing, simulated review | `reports/mm_*`; fig 19 (reads the app's `review_log.csv`) |
 # | 8 Bonus: signal | teaching-only classifier | `classifier_medsam.json`, `classifier_oof.csv`; fig 20 |
 # | 9 Bonus: patient version | plain-language rewrite + readability | `reports/patient_*`, `patient_checks.csv`; fig 21 |
+# | 10 The interactive app | the whole pipeline in five tabs, built from the functions above | `review_log.csv` (when you sign) |
 #
 # **Settings** live in one cell (§0.2): the run size, the thresholds that turn numbers into words, the LLMs, and the
 # folders. **Force a recompute** by setting `FORCE_RECOMPUTE = True` or deleting the matching file in `cache/`.
@@ -235,6 +236,7 @@ from pathlib import Path
 QUICK_RUN = False          # <- set to True for a ~10-minute rebuild on a 60-lump sample (then Run all)
 QUICK_RUN = QUICK_RUN or os.environ.get("QUICK_RUN") == "1"   # scripts/rebuild.sh can also turn it on
 N_IMAGES = 60 if QUICK_RUN else None   # None = all lesions; an int = class-stratified random subset
+LAUNCH_APP = os.environ.get("LAUNCH_APP", "1") == "1"   # start the interactive app at the end (Section 10)
 SEED = 42                  # one seed for every random choice, so your numbers match the slides
 
 # ---- Data quality ---------------------------------------------------------------------------------------------
@@ -268,7 +270,7 @@ POSTERIOR_SIDE_FLOOR = 10     # minimum intensity for the "beside" reference (av
 FEATURES_VERSION = "v1"       # bump when you change a rule, so cached features are recomputed
 
 # ---- LLM (used from Section 5 on) -----------------------------------------------------------------------------
-LLM_BACKEND = "ollama"     # "ollama" (local) | "gemini" (API): used for the worked example and the app default
+LLM_BACKEND = "ollama"     # "ollama" (local) | "gemini" (API): used for the worked example
 OLLAMA_MODEL = "qwen2.5:7b"
 GEMINI_MODEL = "gemini-3.8-flash"   # pinned version (2.5 models are closed to new API users)
 LOCAL_MODELS = ["qwen2.5:7b"] if QUICK_RUN else ["qwen2.5:7b", "gemma3:4b"]  # compared in Section 6 (`ollama pull` first)
@@ -1404,7 +1406,7 @@ print(f"MedSAM correct vs. wrong preprocessing: Wilcoxon p = {p_abl:.1e}")
 # Individual examples vary a lot; that is why we evaluate on all 540 lumps and report confidence intervals. Change
 # the `iloc[:5]` slice and the seed to see how much the "winner" depends on which examples you pick.
 #
-# **2. Play with the models interactively.** Run `uv run python app.py` (or open the app link from the slides), pick
+# **2. Play with the models interactively.** Open the app in Section 10 (it starts at the end of *Run all*), pick
 # a lump, draw your own box, and move the jitter slider. Try a box that includes a caliper mark: which model is
 # fooled?
 
@@ -1611,7 +1613,7 @@ print(f"star: solidity={f_star['solidity']:.2f}, ellipse-fit IoU={f_star['ellips
 # Every word in the report comes from a number and a threshold. The function below draws, for one lump, the exact
 # regions each number is computed from, and writes the rule in plain English underneath. This is the
 # **explanation** a reader gets for each word: not a heat-map, but the measurement itself. (The same figure is shown
-# in the app.)
+# in the app of Section 10.)
 
 # %%
 from matplotlib.figure import Figure      # object-oriented API: safe to use from the app's worker threads
@@ -3209,7 +3211,7 @@ plt.show()
 # the remaining errors show that "high reliability" is not "always right". (Exercise 2 below goes one step further.)
 #
 # ### 7.4 The review log is data
-# In the app (`app.py`), the **Review & sign** panel shows the draft, the "Why these words?" picture and a dropdown per
+# In the app (Section 10), the **Review & sign** tab shows the draft, the "Why these words?" picture and a dropdown per
 # descriptor, flagged words first. Every signature appends one row per descriptor to `cache/review_log.csv`: draft
 # word, reviewer word, changed or not, and the reliability flag. Over time, this log is a **live agreement measure**
 # (like the κ table in 4.6, but from real use) and a source of corrected examples to improve the model later.
@@ -3221,7 +3223,7 @@ if REVIEW_LOG.exists():
     display(log.groupby(["descriptor", "reliability"]).agg(reviewed=("changed", "size"), changed=("changed", "mean"))
             .style.format({"changed": "{:.0%}"}))
 else:
-    print("No reviews yet: sign a few reports in the app (Review & sign panel), then re-run this cell.")
+    print("No reviews yet: sign a few reports in the app (Section 10, tab 4 · Review & sign), then re-run this cell.")
 
 # %% [markdown]
 # ### ✅ Section 7 recap
@@ -3234,7 +3236,7 @@ else:
 
 # %% [markdown]
 # ### 🏋️ Try it yourself (Section 7)
-# **1. Be the reviewer.** Start the app (`uv run python app.py`), and for 10 lumps: segment, generate a report, look
+# **1. Be the reviewer.** Open the app (Section 10), and for 10 lumps: segment, generate a report, look
 # at the "Why these words?" picture, change any word you disagree with, and sign. Then re-run the cell in 7.4. Which
 # words did you change most? Were they the flagged ones?
 #
@@ -3392,10 +3394,11 @@ display(coef.sort_values("expert outline").style.format("{:+.2f}"))
 # On MedSAM outlines the weights are spread more evenly, because the outline carries less of that detail. This matches
 # Section 4 (margin is MedSAM's least reliable descriptor) and Section 7 (margin is where a reviewer should look first).
 #
-# ### 8.4 Saving the model for the app's teaching panel
-# The app shows what this model "thinks" about the current outline, in a separate panel with a clear **teaching only**
-# banner. We save the MedSAM model's parameters (so the app can apply the formula by hand) and the cross-validated
-# scores (so the app can show an honest score for lumps the model was trained on).
+# ### 8.4 The model, written out by hand
+# The app (Section 10) shows what this model "thinks" about the current outline, in a separate tab with a clear
+# **teaching only** banner. A logistic regression is just a formula: score = sigmoid(intercept + Σ weight ×
+# standardised feature). We save its parameters and the cross-validated scores (the honest score for lumps the model
+# was trained on), and check that the formula written out by hand gives scikit-learn's answer.
 
 # %%
 cls_medsam = make_classifier().fit(feature_matrix("medsam"), y_cls)
@@ -3409,7 +3412,7 @@ CLASSIFIER_JSON.write_text(json.dumps({
 pd.DataFrame({"lesion_id": analysis.lesion_id, "label": analysis.label,
               **{f"oof_{s}": oof[s] for s in ["gt", "medsam", "sam"]}}).to_csv(CACHE_DIR / "classifier_oof.csv", index=False)
 
-# Check: the hand-written formula the app uses gives exactly scikit-learn's answer.
+# Check: the formula written out by hand gives exactly scikit-learn's answer.
 P = json.loads(CLASSIFIER_JSON.read_text())
 X_check = feature_matrix("medsam").fillna(dict(zip(CONTINUOUS, P["impute_median"])))
 z = (X_check.values - np.array(P["mean"])) / np.array(P["std"])
@@ -3757,6 +3760,460 @@ for backend, model in [bm for bm in report_models if bm[1] == OLLAMA_MODEL]:
 # *What you should see:* "benigno", "biopsia" and "tumor" are caught, but only because they happen to share their
 # spelling with English. **"maligno" and "cáncer" (with an accent) slip through.** Every check is written for one
 # language: a product in another language needs its own rules and its own tests.
+
+# %% [markdown]
+# ---
+# # 10. Play with it: the interactive app
+#
+# > 🧠 **AI concept:** putting a model pipeline in someone's hands. The app uses **the same functions you ran above**
+# > (nothing is re-implemented), so what you see matches the notebook. The tabs follow the pipeline, and the review tab
+# > is the human-in-the-loop step of Section 7.
+# >
+# > 🩺 **Words used here:** none new; the glossary is one click away inside the app.
+#
+# | Tab | What you do | Built on |
+# |---|---|---|
+# | **1 · See** | pick a lump (or upload an image), draw a box with two clicks, compare SAM and MedSAM | §2-3 |
+# | **2 · Measure** | the numbers, the BI-RADS-style words and the "why these words?" picture | §4 |
+# | **3 · Write & check** | an LLM drafts the report (optionally in mm); the automatic checks run | §5-7 |
+# | **4 · Review & sign** | change any word (flagged ones first), sign, then write the patient version | §7, §9 |
+# | **Teaching only** | what the classifier of §8 would say, with its strengths and traps: never a diagnosis | §8 |
+#
+# **Where it opens:** right under the cell (in Colab through a private proxy, never a public link), and on a laptop
+# also at http://127.0.0.1:7860. Without Jupyter, `scripts/run_app.sh` runs the notebook and keeps the app open.
+# Set `LAUNCH_APP = False` in §0.2 to skip it.
+
+# %%
+import cv2
+import gradio as gr
+from collections import OrderedDict
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+APP_COLORS = {**COLORS, "medsam_wrong_prep": "#9ec5f4"}           # the ablation model gets a pale blue
+REVIEW_ORDER = sorted(DESCRIPTORS, key=lambda c: {"low": 0, "moderate": 1}.get(RELIABILITY.get(c), 2))  # flagged first
+EXAMPLE_IDS = list(analysis.lesion_id)
+LLM_CHOICES = [f"{backend} · {model}" for backend, model in report_models]
+OOF_TABLE = pd.DataFrame({"label": analysis.label.values, **{s: oof[s] for s in oof}}, index=analysis.lesion_id)
+CLS_PLAIN = {"area_px": "size (log area)", "ellipse_fit_iou": "fits an ellipse", "axis_ratio": "roundness (width/length)",
+             "depth_to_width": "taller than wide", "solidity": "smooth outline (solidity)", "echo_ratio": "brightness inside",
+             "heterogeneity": "patchiness inside", "posterior_ratio": "brightness behind"}
+TEACHING_BANNER = ("> 🎓 **Teaching only: NOT a diagnosis.** This tab shows what the simple classifier of Section 8 "
+                   "learned from the measurements, so you can see its strengths and its traps. Deciding whether a lump is "
+                   "benign or malignant is a doctor's job: **a diagnosis must never come from a tool like this in any "
+                   "medical application.** Its output is never sent to the LLM and never appears in any report.")
+_embeddings: OrderedDict = OrderedDict()
+
+
+# ---- Small helpers ------------------------------------------------------------------------------------------------
+def figure_to_array(fig) -> np.ndarray:
+    """Render a matplotlib Figure to an RGB array (what a Gradio image shows)."""
+    fig.set_dpi(140)
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    return np.asarray(canvas.buffer_rgba())[..., :3].copy()
+
+
+def cached_embed(key: str, image: np.ndarray):
+    """embed() (§3.2) with a small memory cache, so new boxes on the same image are instant."""
+    cache_key = (key, image.shape, hash(image[::7, ::7].tobytes()))
+    if cache_key not in _embeddings:
+        model, prep = MODELS[key]
+        _embeddings[cache_key] = embed(model, image, prep)
+        if len(_embeddings) > 8:
+            _embeddings.popitem(last=False)
+    return _embeddings[cache_key]
+
+
+def line_width(image: np.ndarray) -> int:
+    """Outline thickness that stays visible on any image size."""
+    return max(2, round(max(image.shape[:2]) / 300))
+
+
+def draw_box(image: np.ndarray, box, color=(255, 255, 255)) -> np.ndarray:
+    """Draw the box prompt on a copy of the image."""
+    out = image.copy()
+    x0, y0, x1, y1 = [int(v) for v in box]
+    cv2.rectangle(out, (x0, y0), (x1, y1), color, max(1, line_width(image) - 1))
+    return out
+
+
+def draw_outline(image: np.ndarray, mask: np.ndarray, color_hex: str) -> np.ndarray:
+    """Draw a mask's outline on a copy of the image in the given colour."""
+    contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    out = image.copy()
+    rgb = tuple(int(color_hex[i:i + 2], 16) for i in (1, 3, 5))
+    cv2.drawContours(out, contours, -1, rgb, line_width(image))
+    return out
+
+
+def empty_state() -> dict:
+    """The per-session state: current image, expert mask, expert box, lesion ID and box clicks."""
+    return dict(image=None, gt=None, gt_box=None, lesion_id=None, clicks=[])
+
+
+def current_box(state: dict):
+    """The box (x0, y0, x1, y1) spanned by the two clicks."""
+    (xa, ya), (xb, yb) = state["clicks"]
+    return min(xa, xb), min(ya, yb), max(xa, xb), max(ya, yb)
+
+
+def preview(state: dict) -> np.ndarray | None:
+    """The input image with the current box (or the first click) drawn on it."""
+    if state["image"] is None:
+        return None
+    img = state["image"]
+    if len(state["clicks"]) == 1:
+        img = img.copy()
+        cv2.circle(img, tuple(state["clicks"][0]), line_width(img) * 3, (255, 255, 255), -1)
+    elif len(state["clicks"]) == 2:
+        img = draw_box(img, current_box(state))
+    return img
+
+
+def measurement_row(source: str, image: np.ndarray, mask: np.ndarray) -> tuple[dict, dict, dict]:
+    """One row of the Measurements table (measure_lesion + describe from §4.3), plus the numbers and the words."""
+    f = measure_lesion(image, mask)
+    d = describe(f)
+    row = {"mask": source, **{k.replace("_", " "): v for k, v in d.items()},
+           "solidity": _r(f["solidity"]), "ellipse IoU": _r(f["ellipse_fit_iou"]), "depth/width": _r(f["depth_to_width"]),
+           "echo ratio": _r(f["echo_ratio"]), "posterior ratio": _r(f["posterior_ratio"]), "area (px)": _r(f["area_px"], 0)}
+    return row, f, d
+
+
+# ---- Tab 1 · See ---------------------------------------------------------------------------------------------------
+def load_example(lesion_id: str):
+    """Load a lump of the analysis set and its expert mask into the state."""
+    state = empty_state()
+    if not lesion_id:
+        return state, None, "Pick a lesion or upload an image."
+    row = lesion_info.loc[lesion_id]
+    state.update(image=load_image(row.image_path), gt=load_mask(ROOT / row.mask_path), lesion_id=lesion_id,
+                 gt_box=(int(row.box_x0), int(row.box_y0), int(row.box_x1), int(row.box_y1)))
+    return state, preview(state), f"**{lesion_id}** ({row.label}). Click two corners of a box, or press *Use expert box*."
+
+
+def random_example() -> str:
+    """Pick a random lump; setting the dropdown loads it."""
+    return str(np.random.choice(EXAMPLE_IDS))
+
+
+def upload_image(image: np.ndarray):
+    """Use an uploaded image (no expert mask, so no Dice and no label)."""
+    state = empty_state()
+    if image is not None:
+        state["image"] = image[..., :3].astype(np.uint8)
+    return state, preview(state), "Uploaded image (no expert mask, so no Dice). Click two corners of a box."
+
+
+def on_click(state: dict, evt: gr.SelectData):
+    """Image click: the first click sets one corner, the second completes the box."""
+    if state["image"] is None:
+        return state, None, "Load an image first."
+    x, y = int(evt.index[0]), int(evt.index[1])
+    state["clicks"] = [[x, y]] if len(state["clicks"]) != 1 else state["clicks"] + [[x, y]]
+    msg = ("First corner set: click the opposite corner." if len(state["clicks"]) == 1
+           else f"Box = {current_box(state)}. Press **Segment**.")
+    return state, preview(state), msg
+
+
+def use_expert_box(state: dict):
+    """Set the box to the expert's tight box around the lump."""
+    if state["gt_box"] is None:
+        return state, preview(state), "Only available for BUSI examples."
+    x0, y0, x1, y1 = state["gt_box"]
+    state["clicks"] = [[x0, y0], [x1, y1]]
+    return state, preview(state), f"Expert (tight) box = {state['gt_box']}. Press **Segment**."
+
+
+def clear_box(state: dict):
+    """Forget the clicks so a new box can be drawn."""
+    state["clicks"] = []
+    return state, preview(state), "Box cleared. Click two corners."
+
+
+def run_app_segmentation(state: dict, model_keys: list, box_jitter: float, show_gt: bool):
+    """Segment button: outline with the chosen models, score against the expert, measure, explain, build the JSON."""
+    empty = (None, pd.DataFrame(), pd.DataFrame(), None, None)
+    if state["image"] is None or len(state["clicks"]) != 2:
+        return *empty, "You need an image and a box (two clicks) first."
+    if not model_keys:
+        return *empty, "Select at least one model."
+    image = state["image"]
+    H, W = image.shape[:2]
+    box = jitter_box(current_box(state), box_jitter, np.random.default_rng(), W, H) if box_jitter > 0 else current_box(state)
+    overlay = draw_outline(image, state["gt"], APP_COLORS["gt"]) if show_gt and state["gt"] is not None else image.copy()
+    rows, meas_rows, llm_input, explain = [], [], None, None
+    if state["gt"] is not None:
+        meas_rows.append(measurement_row("expert", image, state["gt"])[0])
+    for key in model_keys:
+        t0 = time.perf_counter()
+        embedding, info = cached_embed(key, image)
+        mask = keep_largest_region(decode(MODELS[key][0], embedding, info, [box])[0])[0]
+        seconds = time.perf_counter() - t0
+        overlay = draw_outline(overlay, mask, APP_COLORS[key])
+        row = {"model": MODEL_NAMES[key], "area (px)": int(mask.sum()), "time (s)": round(seconds, 2)}
+        if state["gt"] is not None:
+            row.update({"Dice": round(dice(mask, state["gt"]), 3), "IoU": round(iou(mask, state["gt"]), 3),
+                        "HD95 (px)": round(hd95(mask, state["gt"]), 1)})
+        rows.append(row)
+        m_row, f, d = measurement_row(MODEL_NAMES[key], image, mask)
+        meas_rows.append(m_row)
+        if key == "medsam" or llm_input is None:      # the pipeline's model; neutral case ID (lesion IDs leak the label)
+            llm_input = build_llm_input("playground_case", f, d, RELIABILITY, MODEL_NAMES[key])
+            explain = figure_to_array(explain_descriptors(
+                image, mask, f, d, f"Why these words? Each word is a number compared with a threshold ({MODEL_NAMES[key]})"))
+    note = (f"Box used: {box}" + (f" (jittered ±{box_jitter:.0%})" if box_jitter > 0 else "")
+            + ". Times include image encoding the first time a model sees this image. **Next: open 2 · Measure.**")
+    return draw_box(overlay, box), pd.DataFrame(rows), pd.DataFrame(meas_rows), llm_input, explain, note
+
+
+# ---- Tab 3 · Write & check, Tab 4 · Review & sign --------------------------------------------------------------------
+def review_label(c: str, draft: str) -> str:
+    """Dropdown label for one descriptor: the draft word and its reliability flag."""
+    level = RELIABILITY.get(c, "unknown")
+    return f"{TITLES[c]} · draft: {draft} · reliability {level.upper()}" + (" · ⚠️ check this" if level in ("low", "moderate") else "")
+
+
+def hidden_review():
+    """Outputs that keep the review panel hidden (no valid draft yet)."""
+    return [gr.Group(visible=False), None] + [gr.Dropdown() for _ in REVIEW_ORDER] + [gr.Textbox()]
+
+
+def check_lines(doc: dict, report: Report) -> list[tuple[bool, str, str]]:
+    """The Section 6 checks (plus the Section 7 unit check) as (passed, name, details) for display."""
+    c = check_report(doc, report)
+    units = [llm_text(report)[a:b] for a, b, _ in unit_spans(llm_text(report), doc)]
+    low = [k for k, v in doc["descriptor_reliability"].items() if v == "low"]
+    return [(c["n_unsupported"] == 0, "All numbers from the JSON", f"{c['n_unsupported']} not in the JSON"),
+            (c["descriptors_match"], "Descriptor words match", "all 5 match" if c["descriptors_match"] else "a word differs"),
+            (not c["contradictions"], "No contradictions", "; ".join(c["contradictions"]) or "none found"),
+            (not c["safety_flags"], "No diagnosis / category / advice", ", ".join(c["safety_flags"]) or "none found"),
+            (not units, "No invented units", ", ".join(units) or ("mm copied from the JSON" if mm_values(doc) else "pixels only")),
+            (bool(c["hedge_ok"]) if low else True, "Hedges low-reliability descriptors",
+             ("yes" if c["hedge_ok"] else ", ".join(low)) if low else "n/a")]
+
+
+def make_draft(doc: dict | None, choice: str | None, mm_per_px: float | None):
+    """Generate-draft button: optional mm sizes, LLM draft (§5), automatic checks (§6), then open the review panel."""
+    if not doc:
+        return "Segment a lesion first (the report is written from its measurements).", "", *hidden_review()
+    if not choice:
+        return "No LLM available: see Section 5.4 (Ollama or a Gemini key).", "", *hidden_review()
+    if mm_per_px:
+        doc = add_physical_size(doc, float(mm_per_px))
+    backend, model = [p.strip() for p in choice.split("·")]
+    res = generate_report(doc, backend, model, system_prompt=system_prompt_for(doc))
+    if res.report is None:
+        return f"**{model}** did not return a valid report: {res.error}", "", *hidden_review()
+    checks = check_lines(doc, res.report)
+    lines = ["#### Automatic checks"] + [f"{'✅' if ok else '⚠️'} **{name}**: {details}" for ok, name, details in checks]
+    lines += [f"\n*{res.seconds:.1f} s · {sum(ok for ok, *_ in checks)}/{len(checks)} checks passed*",
+              "\n**Next: open 4 · Review & sign** to check the words and sign the draft."]
+    review = dict(doc=doc, report=res.report.model_dump(), model=model, mm_per_px=mm_per_px)
+    dropdowns = [gr.Dropdown(choices=VOCAB[c], value=getattr(res.report, c).descriptor,
+                             label=review_label(c, getattr(res.report, c).descriptor)) for c in REVIEW_ORDER]
+    return (render_with_units(doc, res.report, model), "\n\n".join(lines), gr.Group(visible=True), review, *dropdowns,
+            gr.Textbox(value=res.report.impression))
+
+
+def agreement_table() -> pd.DataFrame:
+    """Per descriptor: how many signed reviews and how often the reviewer changed the draft word (§7.4)."""
+    if not REVIEW_LOG.exists():
+        return pd.DataFrame()
+    log = pd.read_csv(REVIEW_LOG)
+    t = log.groupby("descriptor").agg(reviewed=("changed", "size"), changed=("changed", "mean"),
+                                      reliability=("reliability", "first"))
+    t["changed"] = (t["changed"] * 100).round(0).astype(int).astype(str) + "%"
+    return t.reindex([c for c in REVIEW_ORDER if c in t.index]).reset_index()
+
+
+def sign(review: dict | None, state: dict, impression: str, *words):
+    """Sign button: apply the reviewer's words (sign_report, §7.2), log one row per descriptor, show the signed report."""
+    if not review:
+        return "Generate a report first.", agreement_table(), review
+    report = Report(**review["report"])
+    md, rows = sign_report(review["doc"], report, review["model"], dict(zip(REVIEW_ORDER, words)), impression)
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    log = pd.DataFrame([dict(timestamp=stamp, lesion_id=state.get("lesion_id") or "uploaded",
+                             seg_model=review["doc"]["segmentation"]["model"], llm=review["model"],
+                             mm_per_px=review["mm_per_px"], **r) for r in rows])
+    log.to_csv(REVIEW_LOG, mode="a", header=not REVIEW_LOG.exists(), index=False)
+    review = dict(review, signed_words=dict(zip(REVIEW_ORDER, words)))
+    return md + f"\n\n*Signed {stamp} (local demo: no identity is stored).*", agreement_table(), review
+
+
+def patient_version(review: dict | None, choice: str | None):
+    """Patient button: write the plain-language version (§9) from the SIGNED words only, and show its checks."""
+    if not review or "signed_words" not in review:
+        return "**Sign the report first.** Patients should only see content a doctor has reviewed and approved."
+    if not choice:
+        return "No LLM available."
+    doc = apply_reviewer_words(review["doc"], review["signed_words"])
+    backend, model = [p.strip() for p in choice.split("·")]
+    res = generate_patient(doc, backend, model)
+    if res.report is None:
+        return f"**{model}** did not return a valid summary: {res.error}"
+    text = llm_text(res.report)
+    safety = sorted({rule for *_, rule in safety_spans(text) if rule != "units"})
+    numbers = [m.group() for m in NUM_RE.finditer(text)
+               if not any(abs(float(m.group().replace(",", "")) - v) < 1e-9 for v in mm_values(doc))]
+    words_ok = all(getattr(res.report, c).descriptor == doc[c]["descriptor"] for c in DESCRIPTORS)
+    grade = reading_grade(text)
+    checks = [f"{'✅' if not safety else '⚠️'} no diagnosis / advice" + (f" ({', '.join(safety)})" if safety else ""),
+              f"{'✅' if not numbers else '⚠️'} no numbers" + (f" ({', '.join(numbers)})" if numbers else ""),
+              f"{'✅' if words_ok else '⚠️'} words match the signed report",
+              f"{'✅' if grade <= 8 else '⚠️'} reading grade {grade:.1f} (target ≤ 8)"]
+    return render_patient(res.report) + "\n\n---\n" + " · ".join(checks) + f"\n\n*Written by {model} from the signed report.*"
+
+
+# ---- Teaching-only classifier (§8). NEVER part of a report: diagnosis is a doctor's job. ---------------------------
+def classifier_view(doc: dict | None, state: dict):
+    """Score the current outline with the §8 model, explain it feature by feature, and compare with honest scores."""
+    if not doc:
+        return "Segment a lump first: the classifier reads the same measurements as the report.", None
+    s = doc["size"]
+    f = {"area_px": s["area_px"], "ellipse_fit_iou": doc["shape"]["ellipse_fit_iou"], "axis_ratio": doc["shape"]["axis_ratio"],
+         "depth_to_width": doc["orientation"]["depth_to_width_ratio"], "solidity": doc["margin"]["solidity"],
+         "echo_ratio": doc["echo_pattern"]["echo_ratio"], "heterogeneity": doc["echo_pattern"]["heterogeneity"],
+         "posterior_ratio": doc["posterior_features"]["posterior_ratio"]}
+    X = pd.DataFrame([f])[CONTINUOUS].astype(float)
+    X["area_px"] = np.log(X["area_px"])
+    imputer, scaler, logreg = cls_medsam
+    contrib = logreg.coef_[0] * scaler.transform(imputer.transform(X))[0]
+    score = cls_medsam.predict_proba(X)[0, 1]
+    lines = [f"**Model score for this outline: {score:.2f}**: the score this model learned to associate with the "
+             "'malignant' label in the BUSI training data. It is *not* the probability that a real patient has cancer.",
+             f"The model was trained on MedSAM outlines; this outline came from **{doc['segmentation']['model']}**"
+             + ("." if doc["segmentation"]["model"] == "MedSAM" else " (scores shift when the outline type changes: §8, exercise 2).")]
+    lid = state.get("lesion_id")
+    if lid in OOF_TABLE.index:
+        o = OOF_TABLE.loc[lid]
+        lines += ["", "| | score | comment |", "|---|---|---|",
+                  f"| This outline, model trained on all lumps | {score:.2f} | optimistic: this lump was in the training data |",
+                  f"| MedSAM outline, model that never saw this lump | {o['medsam']:.2f} | the honest estimate (cross-validation) |",
+                  f"| Expert outline, model that never saw this lump | {o['gt']:.2f} | uses the expert's outline: **not available in practice** |",
+                  "", f"BUSI label for this lump: **{o['label']}** (shown so you can judge the model, not to diagnose)."]
+    fig = Figure(figsize=(6.5, 3.2), layout="constrained")
+    ax = fig.subplots()
+    order = np.argsort(contrib)
+    ax.barh([CLS_PLAIN[CONTINUOUS[i]] for i in order], contrib[order],
+            color=[COLORS["malignant"] if contrib[i] > 0 else COLORS["benign"] for i in order], height=0.6)
+    ax.axvline(0, color="#8a8984", linewidth=1)
+    ax.set_xlabel("contribution to the score (→ towards the 'malignant' label, ← towards 'benign')", fontsize=8)
+    ax.set_title(f"Why this score?\nlogit = {logreg.intercept_[0]:.2f} (baseline) + {contrib.sum():.2f} (sum of the bars)", fontsize=9)
+    ax.tick_params(labelsize=8)
+    return "\n".join(lines), figure_to_array(fig)
+
+
+# ---- The layout: five tabs that follow the pipeline ----------------------------------------------------------------
+def swatch(color: str, label: str) -> str:
+    """A small coloured square + label, for the outline legend."""
+    return (f'<span style="display:inline-block;width:12px;height:12px;background:{color};border-radius:2px;'
+            f'margin:0 4px 0 12px;vertical-align:middle"></span>{label}')
+
+
+def build_app() -> gr.Blocks:
+    """Build the Gradio app: the glossary, the five tabs, and the wiring between buttons and the functions above."""
+    legend = "".join([swatch(APP_COLORS["gt"], "expert"), swatch(APP_COLORS["sam"], "SAM"),
+                      swatch(APP_COLORS["medsam"], "MedSAM"), swatch(APP_COLORS["medsam_wrong_prep"], "MedSAM + SAM prep"),
+                      swatch("#ffffff; border:1px solid #888", "box")])
+    glossary_md = ("| Term | Plain meaning | What our code measures |\n|---|---|---|\n"
+                   + "\n".join(f"| **{t}** | {m} | {c} |" for t, (m, c) in GLOSSARY.items()))
+    with gr.Blocks(title="From pixels to plain language") as app:
+        gr.Markdown("## From pixels to plain language: breast-ultrasound playground\n"
+                    "Teaching tool, **not a medical device**. Follow the tabs in order: **1 See** → **2 Measure** → "
+                    "**3 Write & check** → **4 Review & sign**.")
+        with gr.Accordion("Glossary: the medical words in plain English", open=False):
+            gr.Markdown("Bright = strong echo, dark = weak echo, black = fluid; the skin is at the top, so *behind* a "
+                        "lump means *below* it.\n\n" + glossary_md)
+        state, review_state = gr.State(empty_state()), gr.State(None)
+        with gr.Tabs():
+            with gr.Tab("1 · See (segment)"):
+                gr.Markdown("**Outline the lump with SAM or MedSAM** (§2-3). Pick a lump, draw a box with two clicks "
+                            "(or use the expert box), choose the models and press *Segment*.")
+                with gr.Row():
+                    with gr.Column():
+                        with gr.Row():
+                            example = gr.Dropdown(EXAMPLE_IDS, label="BUSI lesion", value=None, scale=3)
+                            random_btn = gr.Button("🎲 Random", scale=1)
+                        input_image = gr.Image(label="Input: click two corners to draw a box", type="numpy",
+                                               image_mode="RGB", sources=["upload"], interactive=True)
+                        with gr.Row():
+                            expert_btn, clear_btn = gr.Button("Use expert box"), gr.Button("Clear box")
+                        models = gr.CheckboxGroup([(MODEL_NAMES[k], k) for k in MODELS], value=["sam", "medsam"], label="Models")
+                        box_jitter = gr.Slider(0, 0.3, value=0, step=0.05, label="Box jitter (simulate a sloppy box)")
+                        show_gt = gr.Checkbox(value=True, label="Show expert outline")
+                        segment_btn = gr.Button("Segment", variant="primary")
+                    with gr.Column():
+                        output_image = gr.Image(label="Result", type="numpy", interactive=False)
+                        gr.HTML(legend)
+                        metrics = gr.Dataframe(label="Scores vs. the expert mask (BUSI examples only)", interactive=False)
+                        status = gr.Markdown("Pick a lesion or upload an image.")
+            with gr.Tab("2 · Measure"):
+                gr.Markdown("**The outline becomes numbers, and each number becomes a BI-RADS word** (§4). Each row is a "
+                            "different outline of the same lump: compare how segmentation errors change the words.")
+                measurements = gr.Dataframe(interactive=False, wrap=True)
+                explain_image = gr.Image(label="Why these words?", type="numpy", interactive=False)
+                with gr.Accordion("LLM input: the exact JSON the report generator receives (no image, no label)", open=False):
+                    llm_json = gr.JSON()
+            with gr.Tab("3 · Write & check"):
+                gr.Markdown("**An LLM turns the JSON into a draft, then code checks it** (§5-7). The LLM never sees the image.")
+                with gr.Row():
+                    llm_choice = gr.Dropdown(LLM_CHOICES, value=LLM_CHOICES[0] if LLM_CHOICES else None, label="Model", scale=3)
+                    mm_input = gr.Number(value=None, label="Pixel size in mm per pixel (optional)", scale=2,
+                                         info="Real scanners store it in the DICOM header. Try 0.1 to see mm sizes.")
+                    report_btn = gr.Button("Generate draft report", variant="primary", scale=1)
+                with gr.Row():
+                    report_md, checks_md = gr.Markdown("Segment a lesion in tab 1 first."), gr.Markdown()
+            with gr.Tab("4 · Review & sign"):
+                gr.Markdown("**The AI writes a draft; a person decides** (§7). Check the words, flagged ones first, change "
+                            "any you disagree with, then sign. After signing you can write a patient-friendly version (§9).")
+                with gr.Group(visible=False) as review_box:
+                    with gr.Row():
+                        with gr.Column(scale=1):
+                            review_dropdowns = [gr.Dropdown(VOCAB[c], label=TITLES[c], interactive=True) for c in REVIEW_ORDER]
+                            reviewer_impression = gr.Textbox(label="Impression (edit if needed)", lines=3)
+                            sign_btn = gr.Button("✍️ Sign report", variant="primary")
+                        with gr.Column(scale=2):
+                            review_image = gr.Image(label="Why these words? (evidence)", type="numpy", interactive=False)
+                    signed_md = gr.Markdown()
+                    patient_btn = gr.Button("🧑 Write a patient-friendly version (from the signed report)")
+                    patient_md = gr.Markdown()
+                agreement_df = gr.Dataframe(value=agreement_table(), interactive=False,
+                                            label="Reviewer agreement so far (all reports signed on this machine)")
+            with gr.Tab("🎓 Teaching only: classifier"):
+                gr.Markdown(TEACHING_BANNER)
+                cls_btn = gr.Button("Score the current outline (teaching only)")
+                with gr.Row():
+                    cls_md, cls_img = gr.Markdown(), gr.Image(type="numpy", interactive=False, label="Per-feature contributions")
+
+        example.change(load_example, example, [state, input_image, status])
+        random_btn.click(random_example, None, example)
+        input_image.upload(upload_image, input_image, [state, input_image, status])
+        input_image.select(on_click, state, [state, input_image, status])
+        expert_btn.click(use_expert_box, state, [state, input_image, status])
+        clear_btn.click(clear_box, state, [state, input_image, status])
+        segment_btn.click(run_app_segmentation, [state, models, box_jitter, show_gt],
+                          [output_image, metrics, measurements, llm_json, explain_image, status]).then(
+            lambda img: img, explain_image, review_image)
+        report_btn.click(make_draft, [llm_json, llm_choice, mm_input],
+                         [report_md, checks_md, review_box, review_state, *review_dropdowns, reviewer_impression])
+        sign_btn.click(sign, [review_state, state, reviewer_impression, *review_dropdowns], [signed_md, agreement_df, review_state])
+        patient_btn.click(patient_version, [review_state, llm_choice], patient_md)
+        cls_btn.click(classifier_view, [llm_json, state], [cls_md, cls_img])
+    return app
+
+
+if globals().get("APP") is not None:          # re-running this cell: stop the previous app first
+    APP.close()
+APP = build_app()
+if LAUNCH_APP:
+    # share=False: no public link. Inside Colab or Jupyter the app appears under this cell; locally also on port 7860.
+    APP.launch(server_name="127.0.0.1", share=False)
+else:
+    print("The app was built but not started (LAUNCH_APP is off for headless runs). To open it: run this cell "
+          "in Jupyter or Colab with LAUNCH_APP = True (§0.2), or run scripts/run_app.sh.")
+
 
 # %% [markdown]
 # ---
