@@ -158,6 +158,35 @@ import subprocess
 # True when this notebook runs inside Google Colab.
 IN_COLAB = "google.colab" in sys.modules
 
+
+def start_ollama_server(wait_s: int = 60) -> bool:
+    """Make sure a local Ollama server answers on port 11434, starting `ollama serve` if needed; True when it is up.
+
+    The server runs in its own process session, so it survives a notebook/runtime restart; its log is ollama.log."""
+    import shutil
+    import time
+    import urllib.request
+
+    def answers() -> bool:
+        try:
+            urllib.request.urlopen("http://127.0.0.1:11434", timeout=2)
+            return True
+        except Exception:
+            return False
+
+    if answers():
+        return True
+    if not shutil.which("ollama"):
+        return False
+    subprocess.Popen(["ollama", "serve"], stdout=open("ollama.log", "a"), stderr=subprocess.STDOUT,
+                     start_new_session=True)
+    for _ in range(wait_s):
+        if answers():
+            return True
+        time.sleep(1)
+    return False
+
+
 if IN_COLAB:
     # -q keeps the output short. These are the only packages missing from a fresh Colab runtime.
     subprocess.run(
@@ -177,8 +206,7 @@ if IN_COLAB:
         install = subprocess.run("curl -fsSL https://ollama.com/install.sh | sh", shell=True,
                                  capture_output=True, text=True)
         if install.returncode == 0:
-            subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            import time; time.sleep(5)                                       # give the server a moment to start
+            print("Ollama server:", "running" if start_ollama_server() else "did NOT start (see ollama.log)")
         else:
             # Do not stop the notebook: without a local LLM, Section 5 uses Gemini (if a key is set) or skips.
             SETUP_OLLAMA_IN_COLAB = False
@@ -2203,10 +2231,14 @@ def ollama_models() -> list[str]:
 
 # On Colab, download the local models this run needs (QUICK_RUN: one model). On a laptop you pull them once by hand.
 if IN_COLAB and SETUP_OLLAMA_IN_COLAB:
-    for m in LOCAL_MODELS:
-        if m not in ollama_models():
-            print(f"Downloading {m} into Ollama (one time, a few minutes) ...")
-            ollama.Client(timeout=None).pull(m)        # no timeout: a multi-GB download takes longer than 120 s
+    if not start_ollama_server():                    # (re)starts the server, e.g. after a runtime restart
+        log = Path("ollama.log").read_text()[-1500:] if Path("ollama.log").exists() else "(no log)"
+        print("The Ollama server is not running, so no local model can be used. Last lines of ollama.log:\n" + log)
+    else:
+        for m in LOCAL_MODELS:
+            if m not in ollama_models():
+                print(f"Downloading {m} into Ollama (one time, a few minutes) ...")
+                ollama.Client(timeout=None).pull(m)    # no timeout: a multi-GB download takes longer than 120 s
 
 GEMINI_KEY = get_gemini_key()
 gemini_client = (genai.Client(api_key=GEMINI_KEY, http_options=genai_types.HttpOptions(timeout=LLM_TIMEOUT * 1000))
