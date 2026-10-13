@@ -1,0 +1,11 @@
+.venv/
+data/
+cache/
+__pycache__/
+.ipynb_checkpoints/
+*.zip
+.env
+.claude/
+cache_quick/
+figures_quick/
+deliverables/
