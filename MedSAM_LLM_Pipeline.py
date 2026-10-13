@@ -166,15 +166,14 @@ if IN_COLAB:
         check=True,
     )
 
-    # OPTIONAL (Section 5, local LLM on Colab): install and start Ollama, then download the model (~5 GB).
+    # OPTIONAL (Section 5, local LLM on Colab): install and start Ollama here. The models themselves are downloaded
+    # in Section 5.4, once the settings below say which ones this run needs (QUICK_RUN needs only one, ~5 GB).
     # Set to False if you will only use Gemini on Colab.
     SETUP_OLLAMA_IN_COLAB = True
     if SETUP_OLLAMA_IN_COLAB:
         subprocess.run("curl -fsSL https://ollama.com/install.sh | sh", shell=True, check=True)
         subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         import time; time.sleep(5)                                           # give the server a moment to start
-        for model in ["qwen2.5:7b", "gemma3:4b"]:
-            subprocess.run(["ollama", "pull", model], check=True, stdout=subprocess.DEVNULL)
 
 # Must be set BEFORE torch is imported: lets Apple-Silicon GPUs (MPS) fall back to the CPU for the rare operation
 # they do not support, instead of crashing.
@@ -2186,6 +2185,13 @@ def ollama_models() -> list[str]:
     except Exception:
         return []
 
+
+# On Colab, download the local models this run needs (QUICK_RUN: one model). On a laptop you pull them once by hand.
+if IN_COLAB and SETUP_OLLAMA_IN_COLAB:
+    for m in LOCAL_MODELS:
+        if m not in ollama_models():
+            print(f"Downloading {m} into Ollama (one time, a few minutes) ...")
+            ollama.Client(timeout=None).pull(m)        # no timeout: a multi-GB download takes longer than 120 s
 
 GEMINI_KEY = get_gemini_key()
 gemini_client = (genai.Client(api_key=GEMINI_KEY, http_options=genai_types.HttpOptions(timeout=LLM_TIMEOUT * 1000))
