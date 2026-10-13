@@ -171,9 +171,19 @@ if IN_COLAB:
     # Set to False if you will only use Gemini on Colab.
     SETUP_OLLAMA_IN_COLAB = True
     if SETUP_OLLAMA_IN_COLAB:
-        subprocess.run("curl -fsSL https://ollama.com/install.sh | sh", shell=True, check=True)
-        subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        import time; time.sleep(5)                                           # give the server a moment to start
+        # The installer unpacks a .tar.zst archive (needs zstd) and probes the GPU (pciutils, lshw): install them first.
+        subprocess.run("apt-get -qq update && apt-get -qq install -y zstd pciutils lshw", shell=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        install = subprocess.run("curl -fsSL https://ollama.com/install.sh | sh", shell=True,
+                                 capture_output=True, text=True)
+        if install.returncode == 0:
+            subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            import time; time.sleep(5)                                       # give the server a moment to start
+        else:
+            # Do not stop the notebook: without a local LLM, Section 5 uses Gemini (if a key is set) or skips.
+            SETUP_OLLAMA_IN_COLAB = False
+            print("Ollama could not be installed; continuing without a local LLM. Last lines of the installer:")
+            print("\n".join((install.stdout + install.stderr).strip().splitlines()[-8:]))
 
 # Must be set BEFORE torch is imported: lets Apple-Silicon GPUs (MPS) fall back to the CPU for the rare operation
 # they do not support, instead of crashing.
@@ -2312,6 +2322,12 @@ def render_report(doc: dict, report: Report, model: str) -> str:
 REPORT_DIR = CACHE_DIR / "reports"
 report_models = [("ollama", m) for m in AVAILABLE_LOCAL] + ([("gemini", GEMINI_MODEL)] if RUN_GEMINI and GEMINI_KEY else [])
 print("Models in this run:", [m for _, m in report_models])
+if not report_models:
+    # Stop here with one clear message instead of many confusing errors further down. Sections 0-4 are complete.
+    raise RuntimeError(
+        "No LLM is available, so Sections 5-9 cannot run. Fix one of these, then re-run from this cell:\n"
+        "  (a) local: install Ollama and run `ollama pull qwen2.5:7b` (on Colab: read the output of the setup cell, §0.1);\n"
+        "  (b) API: set GEMINI_API_KEY (Colab: the key icon, 'Secrets'; laptop: a .env file).")
 
 
 def load_doc(case_id: str) -> dict:
