@@ -203,7 +203,8 @@ print("Running in Colab:", IN_COLAB)
 from pathlib import Path
 
 # ---- Run size -------------------------------------------------------------------------------------------------
-QUICK_RUN = os.environ.get("QUICK_RUN") == "1"   # or set to True here: a ~15-minute rebuild on a small subset
+QUICK_RUN = False          # <- set to True for a ~10-minute rebuild on a 60-lump sample (then Run all)
+QUICK_RUN = QUICK_RUN or os.environ.get("QUICK_RUN") == "1"   # scripts/rebuild.sh can also turn it on
 N_IMAGES = 60 if QUICK_RUN else None   # None = all lesions; an int = class-stratified random subset
 SEED = 42                  # one seed for every random choice, so your numbers match the slides
 
@@ -256,6 +257,8 @@ CACHE_DIR = ROOT / ("cache_quick" if QUICK_RUN else "cache")      # masks, featu
 FIG_DIR = ROOT / ("figures_quick" if QUICK_RUN else "figures")     # every figure is also saved here (slides reuse them)
 for d in (DATA_DIR, CACHE_DIR, FIG_DIR):
     d.mkdir(parents=True, exist_ok=True)
+print("Mode:", f"QUICK RUN (60-lump sample, {N_REPORTS} reports per model) -> {CACHE_DIR.name}/, {FIG_DIR.name}/"
+      if QUICK_RUN else f"FULL RUN (all lesions, {N_REPORTS} reports per model) -> {CACHE_DIR.name}/, {FIG_DIR.name}/")
 
 # ---- Colours (colour-blind-safe, validated) -------------------------------------------------------------------
 # One colour per *entity*, used consistently in every figure.
@@ -1063,13 +1066,15 @@ assert np.isnan(hd95(np.zeros_like(square), square))
 print("All metric tests passed ✔")
 
 # %% [markdown]
-# ### 3.5 Run both models on every lesion
+# ### 3.5 Run both models on every lesion of the analysis set
 # For each image: encode it once per model, decode all its box prompts (every lesion × every jitter level), and score
-# every mask. The ablation model (`medsam_wrong_prep`) only runs on the tight box.
+# every mask. The ablation model (`medsam_wrong_prep`) only runs on the tight box. "Every lesion" means the analysis
+# set from §1.5: all 540 lesions, or the 62-lesion sample when `QUICK_RUN = True` (the line below prints which).
 #
-# Results are cached in `cache/seg_results.csv` and the masks in `cache/seg/<model>/`. Re-running the notebook loads
-# them instantly; set `FORCE_RECOMPUTE = True` (or delete the file) after changing a checkpoint or a setting.
-# *Expected time for all 540 lesions: ~15-20 min on an Apple-Silicon laptop (≈0.7 s per image per model).*
+# Results are cached in `seg_results.csv` and the masks in `seg/<model>/`, inside `cache/` (or `cache_quick/` in a
+# quick run). Re-running the notebook loads them instantly; set `FORCE_RECOMPUTE = True` (or delete the file) after
+# changing a checkpoint or a setting.
+# *Expected time: ~15-20 min for all 540 lesions on a laptop GPU (≈0.7 s per image per model), ~2 min in a quick run.*
 
 # %%
 import time
