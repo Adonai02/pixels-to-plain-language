@@ -4204,12 +4204,38 @@ def build_app() -> gr.Blocks:
     return app
 
 
+def free_port(start: int = 7860) -> int:
+    """The first port from `start` on that nothing is listening on."""
+    import socket
+    for port in range(start, start + 100):
+        with socket.socket() as sock:
+            if sock.connect_ex(("127.0.0.1", port)) != 0:
+                return port
+    raise OSError("no free port for the app")
+
+
+def colab_proxy_url(port: int) -> str | None:
+    """On Colab: the private https address of `port` (from Colab's proxy); None elsewhere.
+
+    Gradio builds image URLs from the address it is reached at. Behind Colab's proxy it would guess http://, which the
+    browser blocks inside the https notebook (images show as a broken icon), so we tell it the real address."""
+    if not IN_COLAB:
+        return None
+    try:
+        from google.colab.output import eval_js
+        return eval_js(f"google.colab.kernel.proxyPort({port})")
+    except Exception as e:
+        print("Could not read Colab's proxy address, images may not show:", e)
+        return None
+
+
 if globals().get("APP") is not None:          # re-running this cell: stop the previous app first
     APP.close()
 APP = build_app()
 if LAUNCH_APP:
     # share=False: no public link. Inside Colab or Jupyter the app appears under this cell; locally also on port 7860.
-    APP.launch(server_name="127.0.0.1", share=False)
+    port = free_port()
+    APP.launch(server_name="127.0.0.1", server_port=port, share=False, root_path=colab_proxy_url(port))
 else:
     print("The app was built but not started (LAUNCH_APP is off for headless runs). To open it: run this cell "
           "in Jupyter or Colab with LAUNCH_APP = True (§0.2), or run scripts/run_app.sh.")
