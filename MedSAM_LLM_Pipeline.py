@@ -168,6 +168,7 @@ def start_ollama_server(wait_s: int = 60) -> bool:
     import urllib.request
 
     def answers() -> bool:
+        """True if something answers HTTP on Ollama's port."""
         try:
             urllib.request.urlopen("http://127.0.0.1:11434", timeout=2)
             return True
