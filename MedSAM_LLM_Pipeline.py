@@ -2385,6 +2385,31 @@ example_doc = load_doc(example_case)
 print(json.dumps(example_doc, indent=1))
 
 # %%
+import threading
+from contextlib import contextmanager
+
+
+@contextmanager
+def waiting_bar(desc: str):
+    """A live 'waiting … s' bar while one slow LLM call runs; it disappears when the call returns."""
+    bar = tqdm(total=None, desc=desc, bar_format="{desc}: waiting for the LLM, {elapsed}", leave=False)
+    stop = threading.Event()
+
+    def tick():
+        """Redraw the bar once a second so the elapsed time keeps moving."""
+        while not stop.wait(1):
+            bar.refresh()
+
+    ticker = threading.Thread(target=tick, daemon=True)
+    ticker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        ticker.join()
+        bar.close()
+
+
 def cached_report(case_id: str, backend: str, model: str, tag: str = "", **kwargs) -> dict:
     """Generate (or load from cache) one report. Returns a plain dict saved as cache/reports/<tag><model>/<case>.json."""
     folder = REPORT_DIR / (tag + model.replace(":", "_").replace("/", "_"))
@@ -2392,7 +2417,8 @@ def cached_report(case_id: str, backend: str, model: str, tag: str = "", **kwarg
     path = folder / f"{case_id}.json"
     if path.exists() and not FORCE_RECOMPUTE:
         return json.loads(path.read_text())
-    res = generate_report(load_doc(case_id), backend, model, **kwargs)
+    with waiting_bar(f"{tag}{model} · {case_id}"):     # only shown when the model is actually called
+        res = generate_report(load_doc(case_id), backend, model, **kwargs)
     out = dict(case_id=case_id, backend=backend, model=model, raw=res.raw, seconds=res.seconds, attempts=res.attempts,
                error=res.error, report=res.report.model_dump() if res.report else None)
     if res.raw:                     # only cache real model answers; network failures are retried on the next run
