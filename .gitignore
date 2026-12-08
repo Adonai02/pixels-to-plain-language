@@ -6,3 +6,6 @@ __pycache__/
 *.zip
 .env
 .claude/
+cache_quick/
+figures_quick/
+deliverables/

@@ -28,5 +28,6 @@ dev = [
     "jupyter>=1.1.1",
     "jupytext>=1.19.6",
     "nbconvert>=7.17.1",
+    "playwright>=1.63.0",
     "python-pptx>=1.0.2",
 ]
