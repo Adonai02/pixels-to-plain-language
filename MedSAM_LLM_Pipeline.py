@@ -17,6 +17,8 @@
 # # From Pixels to Plain Language
 # ## A breast-ultrasound pipeline with SAM, MedSAM and an LLM
 #
+# Abel Adonai Hernandez Sanchez · University of Texas at Austin · AI in Healthcare self-learning tutorial, October 2026
+#
 # **What you will build.** A pipeline that takes a breast-ultrasound image and a rough box drawn around a lump,
 # outlines the lump with two image-segmentation foundation models (**SAM** and **MedSAM**), measures its shape with
 # plain Python, and asks an **LLM** to turn those measurements into a short, structured written description.

@@ -19,7 +19,7 @@ uv run jupytext --to ipynb MedSAM_LLM_Pipeline.py -o MedSAM_LLM_Pipeline.ipynb
 step "2/4 Execute the notebook top to bottom (headless: the app is built but not started)"
 LAUNCH_APP=0 uv run jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=14400 MedSAM_LLM_Pipeline.ipynb
 
-step "3/4 Check docstrings and anonymity"
+step "3/4 Check docstrings and privacy"
 uv run python scripts/check_consistency.py
 
 if [[ "${QUICK_RUN:-0}" == "1" ]]; then

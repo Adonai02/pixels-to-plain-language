@@ -5,13 +5,13 @@ Rebuild-safety checks. Run after the notebook (scripts/rebuild.sh does it for yo
 
 1. Docstrings: every function and class has one (Pydantic schema classes get a comment line instead, because a
    docstring would become part of the JSON schema sent to the LLM).
-2. Anonymity: no user name, home path, git identity or API-key fragment in any file that would be shared.
+2. Privacy: no home path, git e-mail or API-key fragment in any file that would be shared. (The author's name is
+   public in the README, so names are not checked.)
 
 (The interactive app lives inside the notebook, Section 10, and calls the notebook's own functions, so there are no
 copies to keep in sync.) Exits with an error message listing every failure.
 """
 import ast
-import getpass
 import subprocess
 import sys
 import zipfile
@@ -47,13 +47,13 @@ def shared_files() -> list[Path]:
     return files + sorted((ROOT / "deliverables").glob("*.pptx"))
 
 
-def check_anonymity() -> None:
-    """No identifying string (taken from this machine at run time, never written into the repo) in shared files."""
-    patterns = {getpass.getuser(), str(Path.home())}
-    for key in ("user.name", "user.email"):
-        value = subprocess.run(["git", "config", "--get", key], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-        if value:
-            patterns.add(value)
+def check_privacy() -> None:
+    """No private string (taken from this machine at run time, never written into the repo) in shared files."""
+    patterns = {str(Path.home())}
+    git_email = subprocess.run(["git", "config", "--get", "user.email"], cwd=ROOT, capture_output=True, text=True)
+    email = git_email.stdout.strip()
+    if email:
+        patterns.add(email)
     env = ROOT / ".env"
     if env.exists():
         patterns |= {line.split("=", 1)[1].strip()[:8] for line in env.read_text().splitlines()
@@ -69,11 +69,11 @@ def check_anonymity() -> None:
             continue
         lowered = text.lower()
         if any(p in lowered for p in patterns):
-            failures.append(f"anonymity: {path.relative_to(ROOT)} contains an identifying string")
+            failures.append(f"privacy: {path.relative_to(ROOT)} contains a home path, e-mail or API-key fragment")
 
 
 if __name__ == "__main__":
-    for name, check in [("docstrings", check_docstrings), ("anonymity", check_anonymity)]:
+    for name, check in [("docstrings", check_docstrings), ("privacy", check_privacy)]:
         before = len(failures)
         print(f"- {name} ...")
         check()
